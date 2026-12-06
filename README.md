@@ -20,7 +20,7 @@
   # Installation 
   Install MegaCLI.
 
-  In PowerShell, naviagte to directory of script.
+  In PowerShell, navigate to directory of script.
 
   Initiate script with: powershell -ExecutionPolicy Bypass -File .\script.ps1 -MegaDir 'C:\Users\Username\AppData\Local\MEGAcmd' -FolderLink 'https://mega.nz/folder/xxxxxxx' -Destination '"C:\Users\User\Videos"'
 
