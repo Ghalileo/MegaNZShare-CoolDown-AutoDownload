@@ -104,18 +104,39 @@ if ($FolderLink) {
         }
         Write-Log "First entry: '$($files[0])' = '$($handles[0])'"
 
+        # Load the list of finished files. First time only: record the files already in the
+        # destination (from earlier runs) as finished. If one of those is a partial file from an
+        # interrupted run, delete it before running again.
+        $done = @()
+        if (Test-Path -LiteralPath $doneFile) {
+            $done = @(Get-Content -LiteralPath $doneFile)
+        } else {
+            $root = (Resolve-Path -LiteralPath $Destination).Path.TrimEnd('\')
+            $done = @(Get-ChildItem -LiteralPath $root -Recurse -File |
+                Where-Object { $_.Name -notin 'download-log.txt', 'completed-links.txt' } |
+                ForEach-Object { $_.FullName.Substring($root.Length + 1) })
+            if ($done.Count -gt 0) {
+                Set-Content -LiteralPath $doneFile -Value $done
+                Write-Log "Recorded $($done.Count) files already in the destination as finished"
+            }
+        }
+
         for ($n = 0; $n -lt $files.Count; $n++) {
             $remote = $files[$n]
             $handle = $handles[$n].Trim()
             if ($handle -notlike 'H:*') { $handle = "H:$handle" }
             $relative = $remote.TrimStart('/').Replace('/', '\')
             $local = Join-Path $Destination $relative
-            # MEGAcmd only gives a file its final name once it is complete
-            if (Test-Path -LiteralPath $local) { Write-Log "Skipping $relative (already there)"; continue }
+            if ($done -contains $relative) { Write-Log "Skipping $relative (already finished)"; continue }
+            # A file on disk that is not recorded as finished is a leftover partial: remove it
+            if (Test-Path -LiteralPath $local) { Remove-Item -LiteralPath $local -Force }
 
             $folder = Split-Path -Parent $local
             New-Item -ItemType Directory -Force -Path $folder | Out-Null
-            if (-not (Get-WithRetry $handle $folder $relative)) { $failed++ }
+            if (Get-WithRetry $handle $folder $relative) {
+                Add-Content -LiteralPath $doneFile -Value $relative
+                $done += $relative
+            } else { $failed++ }
         }
     }
     finally {
